@@ -15,7 +15,7 @@ _ALT_ROW_BG = "EEF2FF"
 
 def export_to_xlsx(leads: list[dict], output_path: str) -> None:
     if not leads:
-        logger.warning("No leads to export — XLSX not written")
+        logger.warning("No leads to export - XLSX not written")
         return
 
     df = pd.DataFrame(leads)
@@ -50,4 +50,4 @@ def export_to_xlsx(leads: list[dict], output_path: str) -> None:
         ws.column_dimensions[get_column_letter(col_idx)].width = min(width + 4, 55)
 
     wb.save(output_path)
-    logger.info("Exported %d leads → %s", len(leads), output_path)
+    logger.info("Exported %d leads -> %s", len(leads), output_path)

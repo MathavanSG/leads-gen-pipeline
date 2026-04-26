@@ -98,7 +98,7 @@ def _run_fetch(settings: Settings, db: Database) -> int:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Leads gen pipeline — fetch nearby businesses and export to XLSX",
+        description="Leads gen pipeline - fetch nearby businesses and export to XLSX",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 examples:
@@ -123,7 +123,7 @@ examples:
     parser.add_argument("--db", default="data/leads.db", metavar="FILE",
                         help="SQLite DB path (default: data/leads.db)")
     parser.add_argument("--resume", action="store_true",
-                        help="Skip fetching — re-export existing DB data")
+                        help="Skip fetching - re-export existing DB data")
     parser.add_argument("--verbose", action="store_true", help="Enable debug logging")
 
     args = parser.parse_args()
@@ -133,7 +133,7 @@ examples:
 
     _setup_logging(args.verbose)
 
-    print("\n── Leads Generation Pipeline ──")
+    print("\n-- Leads Generation Pipeline --")
     settings = _build_settings(args)
     print(f"  Radius   : {settings.radius_km}km")
     print(f"  Categories: {', '.join(settings.categories)}")
@@ -146,17 +146,22 @@ examples:
         print(f"\nNew leads fetched : {total_new}")
         print(f"Total in database : {db.count()}")
     else:
-        print("\nResume mode — skipping fetch")
+        print("\nResume mode - skipping fetch")
 
-    print(f"\nExporting → {settings.output_path} ...")
+    print(f"\nExporting -> {settings.output_path} ...")
     city_fragment = settings.city_display.split(",")[0].strip()
+    
+    # Filter export by requested categories if specified
+    from sources.osm_source import resolve_labels
+    labels = resolve_labels(settings.categories) if settings.categories else None
+    
     leads = (
-        db.get_all_for_city(city_fragment)
+        db.get_all_for_city(city_fragment, categories=labels)
         if not settings.resume
         else db.get_all()
     )
     export_to_xlsx(leads, settings.output_path)
-    print(f"Done — {len(leads)} leads exported to {settings.output_path}\n")
+    print(f"Done - {len(leads)} leads exported to {settings.output_path}\n")
 
 
 if __name__ == "__main__":

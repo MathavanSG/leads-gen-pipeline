@@ -112,12 +112,17 @@ class Database:
                 [*updates.values(), lead_id],
             )
 
-    def get_all_for_city(self, city_fragment: str) -> list[dict]:
+    def get_all_for_city(self, city_fragment: str, categories: list[str] | None = None) -> list[dict]:
+        query = "SELECT * FROM leads WHERE lower(city) LIKE lower(?)"
+        params = [f"%{city_fragment}%"]
+        
+        if categories:
+            placeholders = ", ".join("?" for _ in categories)
+            query += f" AND category IN ({placeholders})"
+            params.extend(categories)
+            
         with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM leads WHERE lower(city) LIKE lower(?)",
-                (f"%{city_fragment}%",),
-            ).fetchall()
+            rows = conn.execute(query, params).fetchall()
             return [dict(r) for r in rows]
 
     def get_all(self) -> list[dict]:

@@ -19,7 +19,7 @@ _ENDPOINTS = [
     "https://overpass.openstreetmap.ru/api/interpreter",
 ]
 
-# Maps CLI category key → list of (overpass tag filter, display label)
+# Maps CLI category key -> list of (overpass tag filter, display label)
 _CATEGORY_MAP: dict[str, list[tuple[str, str]]] = {
     "restaurant": [
         ('"amenity"~"restaurant|cafe|fast_food|bar|pub|food_court|ice_cream|juice_bar"', "Food & Beverage"),
@@ -81,10 +81,22 @@ _CATEGORY_MAP: dict[str, list[tuple[str, str]]] = {
     "photography": [
         ('"shop"="photography"', "Photography"),
     ],
+    "interior_design": [
+        ('"office"="interior_design"', "Interior Design"),
+        ('"design"="interior"', "Interior Design"),
+    ],
+    "interior_designers": [
+        ('"office"="interior_design"', "Interior Design"),
+        ('"design"="interior"', "Interior Design"),
+    ],
+    "Interior Designers": [
+        ('"office"="interior_design"', "Interior Design"),
+        ('"design"="interior"', "Interior Design"),
+    ],
 }
 
 _QUERY_TEMPLATE = """
-[out:json][timeout:60];
+[out:json][timeout:180];
 (
   node[{tag_filter}](around:{radius},{lat},{lon});
   way[{tag_filter}](around:{radius},{lat},{lon});
@@ -101,7 +113,11 @@ class OSMSource(BaseSource):
         self._api = overpy.Overpass(url=_ENDPOINTS[0])
 
     def fetch(self, settings: Settings) -> Iterator[Lead]:
-        for cat_key in settings.categories:
+        for i, cat_key in enumerate(settings.categories):
+            # Be a good citizen: small delay between categories
+            if i > 0:
+                time.sleep(3)
+
             entries = _CATEGORY_MAP.get(cat_key)
             if not entries:
                 logger.warning("Unknown OSM category '%s', skipping", cat_key)
@@ -163,18 +179,30 @@ class OSMSource(BaseSource):
             )
 
     def _run_query(self, query: str) -> overpy.Result | None:
-        for attempt in range(len(_ENDPOINTS)):
+        for attempt in range(len(_ENDPOINTS) * 2):  # Try each endpoint twice
             try:
                 return self._api.query(query)
-            except overpy.exception.OverPyException as exc:
-                logger.warning("OSM endpoint %s failed: %s", _ENDPOINTS[self._ep_idx], exc)
+            except (overpy.exception.OverPyException, Exception) as exc:
+                # Rotate even on unexpected errors (like timeouts or 406s)
+                is_406 = "406" in str(exc)
+                wait_time = 30 if is_406 else 15
+                
+                logger.warning(
+                    "OSM endpoint %s failed (%s). Rotating. Waiting %ds...",
+                    _ENDPOINTS[self._ep_idx], 
+                    type(exc).__name__ if not is_406 else "406 Not Acceptable",
+                    wait_time
+                )
+                
                 self._ep_idx = (self._ep_idx + 1) % len(_ENDPOINTS)
-                self._api = overpy.Overpass(url=_ENDPOINTS[self._ep_idx])
-                time.sleep(15)
-            except Exception as exc:
-                logger.error("Unexpected OSM error: %s", exc)
-                return None
-        logger.error("All OSM endpoints failed")
+                # Re-init API with new endpoint and a custom User-Agent
+                self._api = overpy.Overpass(
+                    url=_ENDPOINTS[self._ep_idx],
+                    headers={"User-Agent": "LeadsGenPipeline/1.0 (https://github.com/MathavanSG/leads-gen-pipeline)"}
+                )
+                time.sleep(wait_time)
+
+        logger.error("All OSM endpoints failed after multiple retries")
         return None
 
 
@@ -185,6 +213,15 @@ def _build_address(tags: dict) -> str:
         tags.get("addr:suburb", ""),
     ]
     return ", ".join(p for p in parts if p).strip(", ")
+
+
+def resolve_labels(keys: list[str]) -> list[str]:
+    labels = set()
+    for key in keys:
+        if entries := _CATEGORY_MAP.get(key):
+            for _, label in entries:
+                labels.add(label)
+    return list(labels)
 
 
 # Expose the full list of valid category keys for CLI help
