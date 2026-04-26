@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environment
+venv/
+env/
+.venv/
+
+# Environment / secrets
+.env
+
+# Generated output
+data/leads.db
+*.xlsx
+
+# IDE
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Claude
+.claude/
